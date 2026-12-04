@@ -1,19 +1,76 @@
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.time.format.ResolverStyle;
+import java.util.Locale;
 import java.util.Scanner;
 
 public class Main {
-    private ConsultationManager consultationManager;
-    private ReportGenerator reportGenerator;
-    private Scanner scanner;
+    private static final DateTimeFormatter STRICT_DATE_FORMATTER = DateTimeFormatter
+            .ofPattern("uuuu-MM-dd", Locale.ENGLISH)
+            .withResolverStyle(ResolverStyle.STRICT);
 
-    public Main() {
-        this.consultationManager = new ConsultationManager();
-        this.reportGenerator = new ReportGenerator(consultationManager);
-        this.scanner = new Scanner(System.in);
+    private static final DateTimeFormatter[] TIME_FORMATTERS = {
+        DateTimeFormatter.ofPattern("H:mm", Locale.ENGLISH),
+        DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH),
+        DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH),
+        DateTimeFormatter.ofPattern("hh:mm a", Locale.ENGLISH)
+    };
+
+    public static void main(String[] args) {
+        start();
     }
 
-    public void displayMenu() {
+    public static void start() {
+        ConsultationManager manager = new ConsultationManager();
+        ReportGenerator reportGenerator = new ReportGenerator(manager);
+        Scanner scanner = new Scanner(System.in);
+
+        boolean running = true;
+        while (running) {
+            printMenu();
+            System.out.print("Enter choice: ");
+            String choice = scanner.nextLine().trim();
+
+            switch (choice) {
+                case "1":
+                    handleAddRecord(scanner, manager);
+                    break;
+                case "2":
+                    manager.displayRecords();
+                    break;
+                case "3":
+                    handleSearchRecord(scanner, manager);
+                    break;
+                case "4":
+                    handleUpdateRecord(scanner, manager);
+                    break;
+                case "5":
+                    handleDeleteRecord(scanner, manager);
+                    break;
+                case "6":
+                    reportGenerator.generateSummaryReport();
+                    break;
+                case "7":
+                    System.out.println("Exiting ConsulTrack. Goodbye!");
+                    running = false;
+                    break;
+                case "8":
+                    manager.clearAllRecords();
+                    break;
+                default:
+                    System.out.println("Invalid choice. Please enter a number from 1 to 8.");
+                    break;
+            }
+        }
+
+        scanner.close();
+    }
+
+    private static void printMenu() {
         System.out.println("\n========================================");
-        System.out.println("  CONSULTRACK: CONSULTATION SCHEDULER   ");
+        System.out.println("     CONSULTRACK: CONSULTATION SCHEDULER");
         System.out.println("========================================");
         System.out.println("1. Add Record");
         System.out.println("2. Display All Records");
@@ -24,138 +81,180 @@ public class Main {
         System.out.println("7. Exit");
         System.out.println("8. Clear All Records (Reset File)");
         System.out.println("========================================");
-        System.out.print("Enter choice: ");
     }
 
-    private String promptTimeWithPeriod(String promptLabel) throws InvalidConsultationException {
-        System.out.print(promptLabel);
-        String rawTime = scanner.nextLine().trim();
+    private static void handleAddRecord(Scanner scanner, ConsultationManager manager) {
+        String teacherName = promptTeacherName(scanner);
+        String studentID = promptStudentID(scanner);
+        String studentName = promptStudentName(scanner);
+        String topic = promptTopic(scanner, "Enter Consultation Topic: ");
+        String date = promptStrictDate(scanner, "Enter Consultation Date (YYYY-MM-DD): ");
+        String time = promptValidTime(scanner, "Enter Consultation Time (e.g., 2:00 PM or 1:00 PM - 2:00 PM): ");
 
-        if (rawTime.isEmpty()) {
-            throw new InvalidConsultationException("Consultation Time cannot be empty.");
+        try {
+            manager.addRecord(teacherName, studentID, studentName, topic, date, time);
+        } catch (InvalidConsultationException e) {
+            System.out.println(e.getMessage());
         }
-
-        String upper = rawTime.toUpperCase();
-        if (upper.contains("AM") || upper.contains("PM")) {
-            return rawTime;
-        }
-
-        System.out.print("Is that AM or PM? (AM/PM): ");
-        String period = scanner.nextLine().trim().toUpperCase();
-
-        if (!period.equals("AM") && !period.equals("PM")) {
-            throw new InvalidConsultationException("Please specify either AM or PM.");
-        }
-
-        if (rawTime.contains("-")) {
-            String[] parts = rawTime.split("-", 2);
-            return parts[0].trim() + " " + period + " - " + parts[1].trim() + " " + period;
-        }
-
-        return rawTime + " " + period;
     }
 
-    public void start() {
-        int choice = 0;
+    private static void handleSearchRecord(Scanner scanner, ConsultationManager manager) {
+        System.out.print("Enter Student ID or Consultation ID to search: ");
+        String queryID = scanner.nextLine().trim();
 
-        while (choice != 7) {
-            displayMenu();
-            try {
-                choice = Integer.parseInt(scanner.nextLine().trim());
+        try {
+            manager.searchRecord(queryID);
+        } catch (InvalidConsultationException e) {
+            System.out.println(e.getMessage());
+        }
+    }
 
-                switch (choice) {
-                    case 1:
-                        System.out.print("Enter Teacher Name to have a consultation with: ");
-                        String teacherName = scanner.nextLine();
+    private static void handleUpdateRecord(Scanner scanner, ConsultationManager manager) {
+        System.out.print("Enter Consultation ID to update: ");
+        String consultationID = scanner.nextLine().trim();
 
-                        System.out.print("Enter Student ID: ");
-                        String studentID = scanner.nextLine();
+        if (consultationID.isEmpty()) {
+            System.out.println("Consultation ID cannot be empty.");
+            return;
+        }
 
-                        System.out.print("Enter Student Name: ");
-                        String studentName = scanner.nextLine();
+        if (!manager.existsByConsultationID(consultationID)) {
+            System.out.println("Record not found.");
+            return;
+        }
 
-                        System.out.print("Enter Consultation Topic: ");
-                        String topic = scanner.nextLine();
+        String newTopic = promptTopic(scanner, "Enter New Consultation Topic: ");
+        String newDate = promptStrictDate(scanner, "Enter New Consultation Date (YYYY-MM-DD): ");
+        String newTime = promptValidTime(scanner, "Enter New Consultation Time (e.g., 2:00 PM or 1:00 PM - 2:00 PM): ");
 
-                        System.out.print("Enter Consultation Date (strict YYYY-MM-DD, e.g., 2026-11-27): ");
-                        String date = scanner.nextLine();
+        try {
+            manager.updateRecord(consultationID, newTopic, newDate, newTime);
+        } catch (InvalidConsultationException e) {
+            System.out.println(e.getMessage());
+        }
+    }
 
-                        String time = promptTimeWithPeriod("Enter Consultation Time: ");
+    private static void handleDeleteRecord(Scanner scanner, ConsultationManager manager) {
+        System.out.print("Enter Consultation ID to delete: ");
+        String consultationID = scanner.nextLine().trim();
 
-                        consultationManager.addRecord(
-                                teacherName, studentID, studentName, topic, date, time);
-                        break;
+        try {
+            manager.deleteRecord(consultationID);
+        } catch (InvalidConsultationException e) {
+            System.out.println(e.getMessage());
+        }
+    }
 
-                    case 2:
-                        consultationManager.displayRecords();
-                        break;
-
-                    case 3:
-                        System.out.print("Enter Student ID or Consultation ID to search: ");
-                        String searchID = scanner.nextLine();
-                        consultationManager.searchRecord(searchID);
-                        break;
-
-                    case 4:
-                        System.out.print("Enter Consultation ID to update (e.g., CONS-001): ");
-                        String updateID = scanner.nextLine();
-
-                        if (consultationManager.existsByConsultationID(updateID)) {
-                            System.out.print("Enter New Consultation Topic: ");
-                            String newTopic = scanner.nextLine();
-
-                            System.out.print("Enter New Consultation Date (strict YYYY-MM-DD, e.g., 2026-11-27): ");
-                            String newDate = scanner.nextLine();
-
-                            String newTime = promptTimeWithPeriod("Enter New Consultation Time: ");
-
-                            consultationManager.updateRecord(updateID, newTopic, newDate, newTime);
-                        } else {
-                            System.out.println("Record not found.");
-                        }
-                        break;
-
-                    case 5:
-                        System.out.print("Enter Consultation ID to delete (e.g., CONS-001): ");
-                        String deleteID = scanner.nextLine();
-                        consultationManager.deleteRecord(deleteID);
-                        break;
-
-                    case 6:
-                        reportGenerator.generateSummaryReport();
-                        break;
-
-                    case 7:
-                        consultationManager.saveToFile();
-                        System.out.println("Records saved to consultations.txt. Exiting program...");
-                        break;
-
-                    case 8:
-                        System.out.print("Are you sure you want to delete all records and reset the file? (y/n): ");
-                        String confirm = scanner.nextLine().trim().toLowerCase();
-                        if (confirm.equals("y") || confirm.equals("yes")) {
-                            consultationManager.clearAllRecords();
-                        } else {
-                            System.out.println("Reset cancelled.");
-                        }
-                        break;
-
-                    default:
-                        System.out.println("Invalid choice. Please enter 1-8.");
-                }
-            } catch (NumberFormatException e) {
-                System.out.println("Invalid input. Please enter a number between 1 and 8.");
-            } catch (InvalidConsultationException e) {
-                System.out.println(e.getMessage());
-            } catch (Exception e) {
-                System.out.println("An error occurred: " + e.getMessage());
+    private static String promptTeacherName(Scanner scanner) {
+        while (true) {
+            System.out.print("Enter Teacher Name to have a consultation with: ");
+            String input = scanner.nextLine().trim();
+            if (input.isEmpty()) {
+                System.out.println("Invalid input: Teacher Name cannot be empty.");
+            } else if (!input.matches("[a-zA-Z .'-]+") || !input.matches(".*[a-zA-Z].*")) {
+                System.out.println("Invalid input");
+            } else {
+                return input;
             }
         }
-        scanner.close();
     }
 
-    public static void main(String[] args) {
-        Main app = new Main();
-        app.start();
+    private static String promptStudentID(Scanner scanner) {
+        while (true) {
+            System.out.print("Enter Student ID: ");
+            String input = scanner.nextLine().trim();
+            if (input.isEmpty()) {
+                System.out.println("Invalid input: Student ID cannot be empty.");
+            } else if (!input.matches("\\d+")) {
+                System.out.println("Invalid input: Student ID can only contain numbers.");
+            } else {
+                return input;
+            }
+        }
+    }
+
+    private static String promptStudentName(Scanner scanner) {
+        while (true) {
+            System.out.print("Enter Student Name: ");
+            String input = scanner.nextLine().trim();
+            if (input.isEmpty()) {
+                System.out.println("Invalid input: Student Name cannot be empty.");
+            } else if (!input.matches("[a-zA-Z ,.'-]+") || !input.matches(".*[a-zA-Z].*")) {
+                System.out.println("Invalid input");
+            } else {
+                return input;
+            }
+        }
+    }
+
+    private static String promptTopic(Scanner scanner, String prompt) {
+        while (true) {
+            System.out.print(prompt);
+            String input = scanner.nextLine().trim();
+            if (input.isEmpty()) {
+                System.out.println("Invalid input: Consultation Topic cannot be empty.");
+            } else if (!input.matches("[a-zA-Z0-9 ,.?!'/-]+") || !input.matches(".*[a-zA-Z0-9].*")) {
+                System.out.println("Invalid input: Consultation Topic contains invalid symbols.");
+            } else {
+                return input;
+            }
+        }
+    }
+
+    private static String promptStrictDate(Scanner scanner, String prompt) {
+        while (true) {
+            System.out.print(prompt);
+            String input = scanner.nextLine().trim();
+            if (input.isEmpty()) {
+                System.out.println("Invalid input: Consultation Date cannot be empty. Use YYYY-MM-DD.");
+                continue;
+            }
+            try {
+                LocalDate.parse(input, STRICT_DATE_FORMATTER);
+                return input;
+            } catch (DateTimeParseException e) {
+                System.out.println("Invalid input: Use strict YYYY-MM-DD format.");
+            }
+        }
+    }
+
+    private static String promptValidTime(Scanner scanner, String prompt) {
+        while (true) {
+            System.out.print(prompt);
+            String input = scanner.nextLine().trim();
+            if (input.isEmpty() || !isValidTimeSlot(input)) {
+                System.out.println("Invalid input: Enter a valid time such as 2:00 PM or 1:00 PM - 2:00 PM.");
+            } else {
+                return input;
+            }
+        }
+    }
+
+    private static boolean isValidTimeSlot(String timeInput) {
+        String normalized = timeInput.trim().replace("–", "-").replace("—", "-");
+        String[] parts = normalized.split("-");
+
+        if (parts.length == 2) {
+            LocalTime start = parseTimePoint(parts[0]);
+            LocalTime end = parseTimePoint(parts[1]);
+            return start != null && end != null && end.isAfter(start);
+        }
+
+        if (parts.length == 1) {
+            return parseTimePoint(parts[0]) != null;
+        }
+
+        return false;
+    }
+
+    private static LocalTime parseTimePoint(String raw) {
+        String cleaned = raw.trim().toUpperCase(Locale.ENGLISH).replaceAll("\\s+", " ");
+        for (DateTimeFormatter formatter : TIME_FORMATTERS) {
+            try {
+                return LocalTime.parse(cleaned, formatter);
+            } catch (DateTimeParseException ignored) {
+            }
+        }
+        return null;
     }
 }

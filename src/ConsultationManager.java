@@ -65,24 +65,57 @@ public class ConsultationManager {
         }
     }
 
-    private void validateInputFields(
-            String teacherName, String studentID, String studentName, String topic, String date, String time)
-            throws InvalidConsultationException {
+    private void validateTeacherName(String teacherName) throws InvalidConsultationException {
         if (teacherName == null || teacherName.trim().isEmpty()) {
             throw new InvalidConsultationException("Teacher Name cannot be empty.");
         }
+        String trimmed = teacherName.trim();
+        if (!trimmed.matches("[a-zA-Z .'-]+") || !trimmed.matches(".*[a-zA-Z].*")) {
+            throw new InvalidConsultationException("Invalid Teacher Name: symbols and numbers are not allowed.");
+        }
+    }
+
+    private void validateStudentID(String studentID) throws InvalidConsultationException {
         if (studentID == null || studentID.trim().isEmpty()) {
             throw new InvalidConsultationException("Student ID cannot be empty.");
         }
+        if (!studentID.trim().matches("\\d+")) {
+            throw new InvalidConsultationException("Invalid Student ID: only numbers are allowed.");
+        }
+    }
+
+    private void validateStudentName(String studentName) throws InvalidConsultationException {
         if (studentName == null || studentName.trim().isEmpty()) {
             throw new InvalidConsultationException("Student Name cannot be empty.");
         }
+        String trimmed = studentName.trim();
+        if (!trimmed.matches("[a-zA-Z ,.'-]+") || !trimmed.matches(".*[a-zA-Z].*")) {
+            throw new InvalidConsultationException("Invalid Student Name: numbers and unnecessary symbols are not allowed.");
+        }
+    }
+
+    private void validateTopic(String topic) throws InvalidConsultationException {
         if (topic == null || topic.trim().isEmpty()) {
             throw new InvalidConsultationException("Consultation Topic cannot be empty.");
         }
+        String trimmed = topic.trim();
+        if (!trimmed.matches("[a-zA-Z0-9 ,.?!'/-]+") || !trimmed.matches(".*[a-zA-Z0-9].*")) {
+            throw new InvalidConsultationException("Invalid Consultation Topic: unnecessary symbols are not allowed.");
+        }
+    }
+
+    private void validateInputFields(
+            String teacherName, String studentID, String studentName, String topic, String date, String time)
+            throws InvalidConsultationException {
+        validateTeacherName(teacherName);
+        validateStudentID(studentID);
+        validateStudentName(studentName);
+        validateTopic(topic);
         parseStrictDate(date);
-        if (time == null || time.trim().isEmpty()) {
-            throw new InvalidConsultationException("Consultation Time cannot be empty.");
+
+        if (time == null || time.trim().isEmpty() || parseTimeSlot(time) == null) {
+            throw new InvalidConsultationException(
+                    "Invalid Consultation Time. Enter a valid time such as 2:00 PM or 1:00 PM - 2:00 PM.");
         }
     }
 
@@ -427,12 +460,11 @@ public class ConsultationManager {
         if (consultationID == null || consultationID.trim().isEmpty()) {
             throw new InvalidConsultationException("Consultation ID cannot be empty.");
         }
-        if (newTopic == null || newTopic.trim().isEmpty()) {
-            throw new InvalidConsultationException("Consultation Topic cannot be empty.");
-        }
+        validateTopic(newTopic);
         parseStrictDate(newDate);
-        if (newTime == null || newTime.trim().isEmpty()) {
-            throw new InvalidConsultationException("Consultation Time cannot be empty.");
+        if (newTime == null || newTime.trim().isEmpty() || parseTimeSlot(newTime) == null) {
+            throw new InvalidConsultationException(
+                    "Invalid Consultation Time. Enter a valid time such as 2:00 PM or 1:00 PM - 2:00 PM.");
         }
 
         Consultation current = head;
