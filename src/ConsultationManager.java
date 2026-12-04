@@ -251,12 +251,23 @@ public class ConsultationManager {
         return dateA.trim().equalsIgnoreCase(dateB.trim());
     }
 
-    private boolean hasConflictInList(String date, String time, Consultation excludeNode) {
+    private boolean isSameTeacher(String teacherA, String teacherB) {
+        if (teacherA == null || teacherB == null) {
+            return false;
+        }
+        return teacherA.trim().equalsIgnoreCase(teacherB.trim());
+    }
+
+    private boolean hasConflictInList(
+            String teacherName, String date, String time, Consultation excludeNode) {
         TimeSlot newSlot = parseTimeSlot(time);
         Consultation current = head;
 
         while (current != null) {
-            if (current != excludeNode && isSameDate(current.getConsultationDate(), date)) {
+            String currentTeacherName = (current.getTeacher() != null) ? current.getTeacher().getName() : "";
+            if (current != excludeNode
+                    && isSameTeacher(currentTeacherName, teacherName)
+                    && isSameDate(current.getConsultationDate(), date)) {
                 if (current.getConsultationTime().trim().equalsIgnoreCase(time.trim())) {
                     return true;
                 }
@@ -271,7 +282,8 @@ public class ConsultationManager {
         return false;
     }
 
-    public boolean isDateTimeTakenInFile(String date, String time, String excludeConsultationID) {
+    public boolean isDateTimeTakenInFile(
+            String teacherName, String date, String time, String excludeConsultationID) {
         File file = new File(filePath);
         if (!file.exists()) {
             return false;
@@ -293,6 +305,7 @@ public class ConsultationManager {
                 }
 
                 String savedConsultationID = parts[0].trim();
+                String savedTeacherName = parts[1].trim();
                 String savedDate = parts[5].trim();
                 String savedTime = parts[6].trim();
 
@@ -301,7 +314,7 @@ public class ConsultationManager {
                     continue;
                 }
 
-                if (isSameDate(savedDate, date)) {
+                if (isSameTeacher(savedTeacherName, teacherName) && isSameDate(savedDate, date)) {
                     if (savedTime.equalsIgnoreCase(time.trim())) {
                         return true;
                     }
@@ -320,9 +333,9 @@ public class ConsultationManager {
     }
 
     private boolean isSlotUnavailable(
-            String date, String time, Consultation excludeNode, String excludeConsultationID) {
-        return hasConflictInList(date, time, excludeNode)
-                || isDateTimeTakenInFile(date, time, excludeConsultationID);
+            String teacherName, String date, String time, Consultation excludeNode, String excludeConsultationID) {
+        return hasConflictInList(teacherName, date, time, excludeNode)
+                || isDateTimeTakenInFile(teacherName, date, time, excludeConsultationID);
     }
 
     // 1. Insertion
@@ -331,8 +344,8 @@ public class ConsultationManager {
             throws InvalidConsultationException {
         validateInputFields(teacherName, studentID, studentName, topic, date, time);
 
-        if (isSlotUnavailable(date, time, null, null)) {
-            throw new InvalidConsultationException("That date and time is not available.");
+        if (isSlotUnavailable(teacherName, date, time, null, null)) {
+            throw new InvalidConsultationException("That teacher is not available at that date and time.");
         }
 
         String consultationID = String.format("CONS-%03d", idCounter++);
@@ -426,8 +439,9 @@ public class ConsultationManager {
 
         while (current != null) {
             if (current.getConsultationID().equalsIgnoreCase(consultationID.trim())) {
-                if (isSlotUnavailable(newDate, newTime, current, consultationID)) {
-                    throw new InvalidConsultationException("That date and time is not available.");
+                String existingTeacherName = (current.getTeacher() != null) ? current.getTeacher().getName() : "";
+                if (isSlotUnavailable(existingTeacherName, newDate, newTime, current, consultationID)) {
+                    throw new InvalidConsultationException("That teacher is not available at that date and time.");
                 }
                 current.updateConsultationDetails(newTopic.trim(), newDate.trim(), newTime.trim());
                 saveToFile();
