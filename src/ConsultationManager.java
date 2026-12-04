@@ -13,6 +13,8 @@ import java.util.Locale;
 
 public class ConsultationManager {
     private static final String DEFAULT_FILE_PATH = "consultations.txt";
+    private static final LocalTime EARLIEST_TIME = LocalTime.of(7, 0);
+    private static final LocalTime LATEST_TIME = LocalTime.of(19, 0);
 
     private Consultation head;
     private int totalRecords;
@@ -55,13 +57,13 @@ public class ConsultationManager {
     private LocalDate parseStrictDate(String dateStr) throws InvalidConsultationException {
         if (dateStr == null || dateStr.trim().isEmpty()) {
             throw new InvalidConsultationException(
-                    "Consultation Date cannot be empty. Use strict YYYY-MM-DD format (e.g., 2026-11-27).");
+                    "Consultation Date cannot be empty. Use strict YYYY-MM-DD format.");
         }
         try {
             return LocalDate.parse(dateStr.trim(), STRICT_DATE_FORMATTER);
         } catch (DateTimeParseException e) {
             throw new InvalidConsultationException(
-                    "Invalid date format. Please use strict YYYY-MM-DD format (e.g., 2026-11-27); month, year, or day alone is not allowed.");
+                    "Invalid date format. Please use strict YYYY-MM-DD format (e.g., 2026-11-27)");
         }
     }
 
@@ -115,7 +117,69 @@ public class ConsultationManager {
 
         if (time == null || time.trim().isEmpty() || parseTimeSlot(time) == null) {
             throw new InvalidConsultationException(
-                    "Invalid Consultation Time. Enter a valid time such as 2:00 PM or 1:00 PM - 2:00 PM.");
+                    "Invalid Consultation Time. Consultation Time must be between 7:00 AM and 7:00 PM.");
+        }
+    }
+
+    private void checkStudentIdentityMapping(String studentID, String studentName)
+            throws InvalidConsultationException {
+        String targetID = studentID.trim();
+        String targetName = studentName.trim();
+
+        Consultation current = head;
+        while (current != null) {
+            if (current.getStudent() != null) {
+                String existingID = current.getStudent().getStudentID().trim();
+                String existingName = current.getStudent().getStudentName().trim();
+
+                boolean sameID = existingID.equalsIgnoreCase(targetID);
+                boolean sameName = existingName.equalsIgnoreCase(targetName);
+
+                if (sameID && !sameName) {
+                    throw new InvalidConsultationException(
+                            "Student ID " + targetID + " is already strictly assigned to \"" + existingName + "\".");
+                }
+                if (sameName && !sameID) {
+                    throw new InvalidConsultationException(
+                            "Student Name \"" + existingName + "\" is already strictly registered under ID " + existingID + ".");
+                }
+            }
+            current = current.getNext();
+        }
+
+        File file = new File(filePath);
+        if (!file.exists()) {
+            return;
+        }
+
+        try (BufferedReader reader = new BufferedReader(new FileReader(file))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                if (line.trim().isEmpty()) {
+                    continue;
+                }
+                String[] parts = line.split("\\|", -1);
+                if (parts.length != 7) {
+                    continue;
+                }
+
+                String savedID = parts[2].trim();
+                String savedName = parts[3].trim();
+
+                boolean sameID = savedID.equalsIgnoreCase(targetID);
+                boolean sameName = savedName.equalsIgnoreCase(targetName);
+
+                if (sameID && !sameName) {
+                    throw new InvalidConsultationException(
+                            "Student ID " + targetID + " is already strictly assigned to \"" + savedName + "\".");
+                }
+                if (sameName && !sameID) {
+                    throw new InvalidConsultationException(
+                            "Student Name \"" + savedName + "\" is already strictly registered under ID " + savedID + ".");
+                }
+            }
+        } catch (IOException e) {
+            System.out.println("Warning: Could not read " + filePath + " (" + e.getMessage() + ")");
         }
     }
 
@@ -236,6 +300,10 @@ public class ConsultationManager {
         return null;
     }
 
+    private boolean isWithinAllowedHours(LocalTime time) {
+        return time != null && !time.isBefore(EARLIEST_TIME) && !time.isAfter(LATEST_TIME);
+    }
+
     private static class TimeSlot {
         final LocalTime start;
         final LocalTime end;
@@ -260,7 +328,7 @@ public class ConsultationManager {
         if (parts.length == 2) {
             LocalTime start = parseTimePoint(parts[0]);
             LocalTime end = parseTimePoint(parts[1]);
-            if (start != null && end != null && end.isAfter(start)) {
+            if (isWithinAllowedHours(start) && isWithinAllowedHours(end) && end.isAfter(start)) {
                 return new TimeSlot(start, end);
             }
             return null;
@@ -268,8 +336,12 @@ public class ConsultationManager {
 
         if (parts.length == 1) {
             LocalTime start = parseTimePoint(parts[0]);
-            if (start != null) {
-                return new TimeSlot(start, start.plusMinutes(30));
+            if (isWithinAllowedHours(start)) {
+                LocalTime end = start.plusMinutes(30);
+                if (end.isAfter(LATEST_TIME)) {
+                    end = LATEST_TIME;
+                }
+                return new TimeSlot(start, end);
             }
         }
         return null;
@@ -376,6 +448,7 @@ public class ConsultationManager {
             String teacherName, String studentID, String studentName, String topic, String date, String time)
             throws InvalidConsultationException {
         validateInputFields(teacherName, studentID, studentName, topic, date, time);
+        checkStudentIdentityMapping(studentID, studentName);
 
         if (isSlotUnavailable(teacherName, date, time, null, null)) {
             throw new InvalidConsultationException("That teacher is not available at that date and time.");
@@ -464,7 +537,7 @@ public class ConsultationManager {
         parseStrictDate(newDate);
         if (newTime == null || newTime.trim().isEmpty() || parseTimeSlot(newTime) == null) {
             throw new InvalidConsultationException(
-                    "Invalid Consultation Time. Enter a valid time such as 2:00 PM or 1:00 PM - 2:00 PM.");
+                    "Invalid Consultation Time. Consultation Time must be between 7:00 AM and 7:00 PM.");
         }
 
         Consultation current = head;

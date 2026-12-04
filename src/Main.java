@@ -7,6 +7,9 @@ import java.util.Locale;
 import java.util.Scanner;
 
 public class Main {
+    private static final LocalTime EARLIEST_TIME = LocalTime.of(7, 0);
+    private static final LocalTime LATEST_TIME = LocalTime.of(19, 0);
+
     private static final DateTimeFormatter STRICT_DATE_FORMATTER = DateTimeFormatter
             .ofPattern("uuuu-MM-dd", Locale.ENGLISH)
             .withResolverStyle(ResolverStyle.STRICT);
@@ -89,7 +92,7 @@ public class Main {
         String studentName = promptStudentName(scanner);
         String topic = promptTopic(scanner, "Enter Consultation Topic: ");
         String date = promptStrictDate(scanner, "Enter Consultation Date (YYYY-MM-DD): ");
-        String time = promptValidTime(scanner, "Enter Consultation Time (e.g., 2:00 PM or 1:00 PM - 2:00 PM): ");
+        String time = promptValidTime(scanner, "Enter Consultation Time (7:00 AM - 7:00 PM)");
 
         try {
             manager.addRecord(teacherName, studentID, studentName, topic, date, time);
@@ -125,7 +128,7 @@ public class Main {
 
         String newTopic = promptTopic(scanner, "Enter New Consultation Topic: ");
         String newDate = promptStrictDate(scanner, "Enter New Consultation Date (YYYY-MM-DD): ");
-        String newTime = promptValidTime(scanner, "Enter New Consultation Time (e.g., 2:00 PM or 1:00 PM - 2:00 PM): ");
+        String newTime = promptValidTime(scanner, "Enter New Consultation Time (7:00 AM - 7:00 PM)");
 
         try {
             manager.updateRecord(consultationID, newTopic, newDate, newTime);
@@ -152,7 +155,7 @@ public class Main {
             if (input.isEmpty()) {
                 System.out.println("Invalid input: Teacher Name cannot be empty.");
             } else if (!input.matches("[a-zA-Z .'-]+") || !input.matches(".*[a-zA-Z].*")) {
-                System.out.println("Invalid input");
+                System.out.println("Invalid input.");
             } else {
                 return input;
             }
@@ -180,7 +183,7 @@ public class Main {
             if (input.isEmpty()) {
                 System.out.println("Invalid input: Student Name cannot be empty.");
             } else if (!input.matches("[a-zA-Z ,.'-]+") || !input.matches(".*[a-zA-Z].*")) {
-                System.out.println("Invalid input");
+                System.out.println("Invalid input.");
             } else {
                 return input;
             }
@@ -213,7 +216,7 @@ public class Main {
                 LocalDate.parse(input, STRICT_DATE_FORMATTER);
                 return input;
             } catch (DateTimeParseException e) {
-                System.out.println("Invalid input: Use strict YYYY-MM-DD format.");
+                System.out.println("Invalid input: Use strict YYYY-MM-DD format (e.g., 2026-11-27).");
             }
         }
     }
@@ -223,11 +226,15 @@ public class Main {
             System.out.print(prompt);
             String input = scanner.nextLine().trim();
             if (input.isEmpty() || !isValidTimeSlot(input)) {
-                System.out.println("Invalid input: Enter a valid time such as 2:00 PM or 1:00 PM - 2:00 PM.");
+                System.out.println("Invalid input: Consultation Time must be between 7:00 AM and 7:00 PM.");
             } else {
                 return input;
             }
         }
+    }
+
+    private static boolean isWithinAllowedHours(LocalTime time) {
+        return time != null && !time.isBefore(EARLIEST_TIME) && !time.isAfter(LATEST_TIME);
     }
 
     private static boolean isValidTimeSlot(String timeInput) {
@@ -237,11 +244,12 @@ public class Main {
         if (parts.length == 2) {
             LocalTime start = parseTimePoint(parts[0]);
             LocalTime end = parseTimePoint(parts[1]);
-            return start != null && end != null && end.isAfter(start);
+            return isWithinAllowedHours(start) && isWithinAllowedHours(end) && end.isAfter(start);
         }
 
         if (parts.length == 1) {
-            return parseTimePoint(parts[0]) != null;
+            LocalTime start = parseTimePoint(parts[0]);
+            return isWithinAllowedHours(start);
         }
 
         return false;
