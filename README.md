@@ -1,6 +1,6 @@
 # ConsulTrack
 
-ConsulTrack is a console-based Java application designed to modernize and streamline the student-teacher consultation process. It eliminates manual scheduling errors and disorganized paperwork, improving time management, preventing double bookings, and ensuring systematic tracking of student academic concerns[cite: 3].
+ConsulTrack is a console-based Java application designed to modernize and streamline the student-teacher consultation process. It eliminates manual scheduling errors and disorganized paperwork, improving time management, preventing double bookings, and ensuring systematic tracking of student academic concerns.
 
 ## Features
 
